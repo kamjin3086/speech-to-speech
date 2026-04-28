@@ -30,17 +30,11 @@ from arguments_classes.parakeet_tdt_arguments import (
     ParakeetTDTSTTHandlerArguments,
 )
 from arguments_classes.melo_tts_arguments import MeloTTSHandlerArguments
-from arguments_classes.open_api_language_model_arguments import (
-    OpenApiLanguageModelHandlerArguments,
-)
+from arguments_classes.open_api_language_model_arguments import OpenApiLanguageModelHandlerArguments
 from arguments_classes.facebookmms_tts_arguments import FacebookMMSTTSHandlerArguments
 from arguments_classes.pocket_tts_arguments import PocketTTSHandlerArguments
 from arguments_classes.kokoro_tts_arguments import KokoroTTSHandlerArguments
 from arguments_classes.qwen3_tts_arguments import Qwen3TTSHandlerArguments
-
-from arguments_classes.openai_api_stt_arguments import OpenApiSTTHandlerArguments
-from arguments_classes.openai_api_tts_arguments import OpenApiTTSHandlerArguments
-
 import torch
 import nltk
 from rich.console import Console
@@ -107,8 +101,6 @@ def parse_arguments():
             PocketTTSHandlerArguments,
             KokoroTTSHandlerArguments,
             Qwen3TTSHandlerArguments,
-            OpenApiSTTHandlerArguments,
-            OpenApiTTSHandlerArguments,
         )
     )
 
@@ -154,7 +146,6 @@ def optimal_mac_settings(mac_optimal_settings: Optional[str], *handler_kwargs):
                 if kwargs.lm_model_name == TRANSFORMERS_DEFAULT_LM_MODEL:
                     kwargs.lm_model_name = MLX_DEFAULT_LM_MODEL
 
-
 def check_mac_settings(module_kwargs):
     if platform == "darwin":
         if module_kwargs.device == "cuda":
@@ -187,11 +178,8 @@ def overwrite_device_argument(common_device: Optional[str], *handler_kwargs):
             if hasattr(kwargs, "qwen3_tts_device"):
                 kwargs.qwen3_tts_device = common_device
 
-
 def prepare_module_args(module_kwargs, *handler_kwargs):
-    optimal_mac_settings(
-        module_kwargs.local_mac_optimal_settings, module_kwargs, *handler_kwargs
-    )
+    optimal_mac_settings(module_kwargs.local_mac_optimal_settings, module_kwargs, *handler_kwargs)
     if module_kwargs.tts is None:
         module_kwargs.tts = "qwen3"
     if platform == "darwin":
@@ -214,8 +202,6 @@ def prepare_all_args(
     pocket_tts_handler_kwargs,
     kokoro_tts_handler_kwargs,
     qwen3_tts_handler_kwargs,
-    openai_api_stt_handler_kwargs,
-    openai_api_tts_handler_kwargs,
 ):
     prepare_module_args(
         module_kwargs,
@@ -247,8 +233,6 @@ def prepare_all_args(
     rename_args(pocket_tts_handler_kwargs, "pocket_tts")
     rename_args(kokoro_tts_handler_kwargs, "kokoro")
     rename_args(qwen3_tts_handler_kwargs, "qwen3_tts")
-    rename_args(openai_api_stt_handler_kwargs, "openai_stt")
-    rename_args(openai_api_tts_handler_kwargs, "openai_tts")
 
 
 def initialize_queues_and_events():
@@ -287,8 +271,6 @@ def build_pipeline(
     pocket_tts_handler_kwargs,
     kokoro_tts_handler_kwargs,
     qwen3_tts_handler_kwargs,
-    openai_api_stt_handler_kwargs,
-    openai_api_tts_handler_kwargs,
     queues_and_events,
 ):
     stop_event = queues_and_events["stop_event"]
@@ -345,9 +327,7 @@ def build_pipeline(
             vars(kw)["cancel_scope"] = cancel_scope
 
         if module_kwargs.llm == "open_api":
-            chat_size = vars(open_api_language_model_handler_kwargs).get(
-                "chat_size", 10
-            )
+            chat_size = vars(open_api_language_model_handler_kwargs).get("chat_size", 10)
         else:
             chat_size = vars(language_model_handler_kwargs).get("chat_size", 10)
 
@@ -389,9 +369,7 @@ def build_pipeline(
     # Set VAD realtime transcription parameters from module_kwargs
     if module_kwargs.enable_live_transcription:
         vad_handler_kwargs.enable_realtime_transcription = True
-        vad_handler_kwargs.realtime_processing_pause = (
-            module_kwargs.live_transcription_update_interval
-        )
+        vad_handler_kwargs.realtime_processing_pause = module_kwargs.live_transcription_update_interval
 
     vad = VADHandler(
         stop_event,
@@ -417,31 +395,12 @@ def build_pipeline(
         setup_kwargs=transcription_notifier_kwargs,
     )
 
-    stt = get_stt_handler(
-        module_kwargs,
-        stop_event,
-        spoken_prompt_queue,
-        stt_output_queue,
-        whisper_stt_handler_kwargs,
-        faster_whisper_stt_handler_kwargs,
-        paraformer_stt_handler_kwargs,
-        mlx_audio_whisper_stt_handler_kwargs,
-        parakeet_tdt_stt_handler_kwargs,
-        openai_api_stt_handler_kwargs,
-    )
+    stt = get_stt_handler(module_kwargs, stop_event, spoken_prompt_queue, stt_output_queue, whisper_stt_handler_kwargs, faster_whisper_stt_handler_kwargs, paraformer_stt_handler_kwargs, mlx_audio_whisper_stt_handler_kwargs, parakeet_tdt_stt_handler_kwargs)
 
-    lm = get_llm_handler(
-        module_kwargs,
-        stop_event,
-        text_prompt_queue,
-        lm_response_queue,
-        language_model_handler_kwargs,
-        open_api_language_model_handler_kwargs,
-    )
+    lm = get_llm_handler(module_kwargs, stop_event, text_prompt_queue, lm_response_queue, language_model_handler_kwargs, open_api_language_model_handler_kwargs)
 
     # Add LM output processor to extract tools and forward clean text to TTS
     from LLM.lm_output_processor import LMOutputProcessor
-
     lm_processor = LMOutputProcessor(
         stop_event,
         queue_in=lm_response_queue,
@@ -449,50 +408,17 @@ def build_pipeline(
         setup_kwargs={"text_output_queue": text_output_queue},
     )
 
-    tts = get_tts_handler(
-        module_kwargs,
-        stop_event,
-        lm_processed_queue,
-        send_audio_chunks_queue,
-        should_listen,
-        melo_tts_handler_kwargs,
-        chat_tts_handler_kwargs,
-        facebook_mms_tts_handler_kwargs,
-        pocket_tts_handler_kwargs,
-        kokoro_tts_handler_kwargs,
-        qwen3_tts_handler_kwargs,
-        openai_api_tts_handler_kwargs,
-    )
+    tts = get_tts_handler(module_kwargs, stop_event, lm_processed_queue, send_audio_chunks_queue, should_listen, melo_tts_handler_kwargs, chat_tts_handler_kwargs, facebook_mms_tts_handler_kwargs, pocket_tts_handler_kwargs, kokoro_tts_handler_kwargs, qwen3_tts_handler_kwargs)
 
     # Build the handler chain
-    pipeline_handlers = [
-        *comms_handlers,
-        vad,
-        stt,
-        transcription_notifier,
-        lm,
-        lm_processor,
-        tts,
-    ]
+    pipeline_handlers = [*comms_handlers, vad, stt, transcription_notifier, lm, lm_processor, tts]
 
     return ThreadManager(pipeline_handlers)
 
 
-def get_stt_handler(
-    module_kwargs,
-    stop_event,
-    spoken_prompt_queue,
-    text_prompt_queue,
-    whisper_stt_handler_kwargs,
-    faster_whisper_stt_handler_kwargs,
-    paraformer_stt_handler_kwargs,
-    mlx_audio_whisper_stt_handler_kwargs,
-    parakeet_tdt_stt_handler_kwargs,
-    openai_api_stt_handler_kwargs,
-):
+def get_stt_handler(module_kwargs, stop_event, spoken_prompt_queue, text_prompt_queue, whisper_stt_handler_kwargs, faster_whisper_stt_handler_kwargs, paraformer_stt_handler_kwargs, mlx_audio_whisper_stt_handler_kwargs, parakeet_tdt_stt_handler_kwargs):
     if module_kwargs.stt == "whisper":
         from STT.whisper_stt_handler import WhisperSTTHandler
-
         return WhisperSTTHandler(
             stop_event,
             queue_in=spoken_prompt_queue,
@@ -501,7 +427,6 @@ def get_stt_handler(
         )
     elif module_kwargs.stt == "whisper-mlx":
         from STT.lightning_whisper_mlx_handler import LightningWhisperSTTHandler
-
         return LightningWhisperSTTHandler(
             stop_event,
             queue_in=spoken_prompt_queue,
@@ -510,12 +435,8 @@ def get_stt_handler(
         )
     elif module_kwargs.stt == "mlx-audio-whisper":
         from STT.mlx_audio_whisper_handler import MLXAudioWhisperSTTHandler
-
         # Merge MLX Audio Whisper kwargs with shared language parameter from Whisper kwargs
-        setup_kwargs = {
-            **vars(mlx_audio_whisper_stt_handler_kwargs),
-            "language": whisper_stt_handler_kwargs.language,
-        }
+        setup_kwargs = {**vars(mlx_audio_whisper_stt_handler_kwargs), "language": whisper_stt_handler_kwargs.language}
         return MLXAudioWhisperSTTHandler(
             stop_event,
             queue_in=spoken_prompt_queue,
@@ -524,7 +445,6 @@ def get_stt_handler(
         )
     elif module_kwargs.stt == "paraformer":
         from STT.paraformer_handler import ParaformerSTTHandler
-
         return ParaformerSTTHandler(
             stop_event,
             queue_in=spoken_prompt_queue,
@@ -556,32 +476,20 @@ def get_stt_handler(
             queue_out=text_prompt_queue,
             setup_kwargs=setup_kwargs,
         )
-    elif module_kwargs.stt == "open_api":
-        from STT.openai_api_stt_handler import OpenApiSTTHandler
-
-        return OpenApiSTTHandler(
-            stop_event,
-            queue_in=spoken_prompt_queue,
-            queue_out=text_prompt_queue,
-            setup_kwargs=vars(openai_api_stt_handler_kwargs),
-        )
     else:
-        raise ValueError(
-            "The STT should be either whisper, whisper-mlx, mlx-audio-whisper, faster-whisper, parakeet-tdt, paraformer, or open_api."
-        )
+        raise ValueError("The STT should be either whisper, whisper-mlx, mlx-audio-whisper, faster-whisper, parakeet-tdt, or paraformer.")
 
 
 def get_llm_handler(
-    module_kwargs,
-    stop_event,
-    text_prompt_queue,
-    lm_response_queue,
+    module_kwargs, 
+    stop_event, 
+    text_prompt_queue, 
+    lm_response_queue, 
     language_model_handler_kwargs,
     open_api_language_model_handler_kwargs,
 ):
     if module_kwargs.llm == "open_api":
         from LLM.openai_api_language_model import OpenApiModelHandler
-
         return OpenApiModelHandler(
             stop_event,
             queue_in=text_prompt_queue,
@@ -610,20 +518,7 @@ def get_llm_handler(
     raise ValueError("The LLM should be either transformers, mlx-lm or open_api")
 
 
-def get_tts_handler(
-    module_kwargs,
-    stop_event,
-    lm_response_queue,
-    send_audio_chunks_queue,
-    should_listen,
-    melo_tts_handler_kwargs,
-    chat_tts_handler_kwargs,
-    facebook_mms_tts_handler_kwargs,
-    pocket_tts_handler_kwargs,
-    kokoro_tts_handler_kwargs,
-    qwen3_tts_handler_kwargs,
-    openai_api_tts_handler_kwargs,
-):
+def get_tts_handler(module_kwargs, stop_event, lm_response_queue, send_audio_chunks_queue, should_listen, melo_tts_handler_kwargs, chat_tts_handler_kwargs, facebook_mms_tts_handler_kwargs, pocket_tts_handler_kwargs, kokoro_tts_handler_kwargs, qwen3_tts_handler_kwargs):
     if module_kwargs.tts == "melo":
         try:
             from TTS.melo_handler import MeloTTSHandler
@@ -654,7 +549,6 @@ def get_tts_handler(
         )
     elif module_kwargs.tts == "facebookMMS":
         from TTS.facebookmms_handler import FacebookMMSTTSHandler
-
         return FacebookMMSTTSHandler(
             stop_event,
             queue_in=lm_response_queue,
@@ -664,7 +558,6 @@ def get_tts_handler(
         )
     elif module_kwargs.tts == "pocket":
         from TTS.pocket_tts_handler import PocketTTSHandler
-
         return PocketTTSHandler(
             stop_event,
             queue_in=lm_response_queue,
@@ -674,7 +567,6 @@ def get_tts_handler(
         )
     elif module_kwargs.tts == "kokoro":
         from TTS.kokoro_handler import KokoroTTSHandler
-
         return KokoroTTSHandler(
             stop_event,
             queue_in=lm_response_queue,
@@ -684,7 +576,6 @@ def get_tts_handler(
         )
     elif module_kwargs.tts == "qwen3":
         from TTS.qwen3_tts_handler import Qwen3TTSHandler
-
         return Qwen3TTSHandler(
             stop_event,
             queue_in=lm_response_queue,
@@ -692,20 +583,8 @@ def get_tts_handler(
             setup_args=(should_listen,),
             setup_kwargs=vars(qwen3_tts_handler_kwargs),
         )
-    elif module_kwargs.tts == "open_api":
-        from TTS.openai_api_tts_handler import OpenApiTTSHandler
-
-        return OpenApiTTSHandler(
-            stop_event,
-            queue_in=lm_response_queue,
-            queue_out=send_audio_chunks_queue,
-            setup_args=(should_listen,),
-            setup_kwargs=vars(openai_api_tts_handler_kwargs),
-        )
     else:
-        raise ValueError(
-            "The TTS should be either melo, chatTTS, facebookMMS, pocket, kokoro, qwen3, or open_api"
-        )
+        raise ValueError("The TTS should be either melo, chatTTS, facebookMMS, pocket, kokoro, or qwen3")
 
 
 def main():
@@ -728,8 +607,6 @@ def main():
         pocket_tts_handler_kwargs,
         kokoro_tts_handler_kwargs,
         qwen3_tts_handler_kwargs,
-        openai_api_stt_handler_kwargs,
-        openai_api_tts_handler_kwargs,
     ) = parse_arguments()
 
     setup_logger(module_kwargs.log_level)
@@ -749,8 +626,6 @@ def main():
         pocket_tts_handler_kwargs,
         kokoro_tts_handler_kwargs,
         qwen3_tts_handler_kwargs,
-        openai_api_stt_handler_kwargs,
-        openai_api_tts_handler_kwargs,
     )
 
     queues_and_events = initialize_queues_and_events()
@@ -774,8 +649,6 @@ def main():
         pocket_tts_handler_kwargs,
         kokoro_tts_handler_kwargs,
         qwen3_tts_handler_kwargs,
-        openai_api_stt_handler_kwargs,
-        openai_api_tts_handler_kwargs,
         queues_and_events,
     )
 
