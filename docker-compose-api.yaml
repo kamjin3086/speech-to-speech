@@ -1,0 +1,62 @@
+services:
+  pipeline:
+    build:
+      context: .
+      dockerfile: Dockerfile.amd
+    command:
+      - python3
+      - s2s_pipeline.py
+      - --recv_host
+      - "0.0.0.0"
+      - --send_host
+      - "0.0.0.0"
+      - --mode
+      - realtime
+      - --ws_host
+      - "0.0.0.0"
+      - --ws_port
+      - "12345"
+      # ── LLM ──────────────────────────────────────
+      - --llm
+      - open_api
+      - --open_api_model_name
+      - "${LLM_MODEL_NAME}"
+      - --open_api_base_url
+      - "${LLM_BASE_URL}"
+      - --open_api_api_key
+      - "dummy"
+      - --open_api_stream
+      - "true"
+      - --open_api_init_chat_role
+      - system
+      - --open_api_init_chat_prompt
+      - "You are a helpful assistant. Reply concisely."
+      # ── STT ──────────────────────────────────────
+      - --stt
+      - open_api
+      - --openai_stt_model_name
+      - "${STT_MODEL_NAME}"
+      - --openai_stt_base_url
+      - "${STT_BASE_URL}"
+      - --openai_stt_api_key
+      - "dummy"
+      - --openai_stt_language
+      - "${STT_LANGUAGE:-en}"
+      # ── TTS ──────────────────────────────────────
+      - --tts
+      - open_api
+      - --openai_tts_model_name
+      - "${TTS_MODEL_NAME}"
+      - --openai_tts_base_url
+      - "${TTS_BASE_URL}"
+      - --openai_tts_api_key
+      - "dummy"
+      - --openai_tts_voice
+      - "${TTS_VOICE:-af_heart}"
+    ports:
+      - "12345:12345/tcp"
+      - "12346:12346/tcp"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Fedora 必须显式声明
+    volumes:
+      - ./cache/:/root/.cache/

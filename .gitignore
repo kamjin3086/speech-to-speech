@@ -4,3 +4,8 @@ tmp
 cache
 .DS_Store
 uv.lock
+
+.env
+.env.*
+*.bak.*
+!.env.example
