@@ -12,7 +12,7 @@ import sys
 
 import nltk
 
-REQUIRED_PACKAGES = ("punkt", "punkt_tab")
+REQUIRED_PACKAGES = ("punkt", "punkt_tab", "averaged_perceptron_tagger_eng")
 
 
 def ensure(dest: str) -> None:
